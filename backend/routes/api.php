@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BookController;
+use App\Http\Controllers\Api\BookReservationController;
 use App\Http\Controllers\HealthController;
 use Illuminate\Support\Facades\Route;
 
@@ -24,4 +25,9 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Resource CRUD Buku Lengkap
     Route::apiResource('books', BookController::class);
+
+    // Fitur Reservasi Buku (Hold)
+    Route::get('/reservations', [BookReservationController::class, 'index']);
+    Route::post('/books/{book}/reservations', [BookReservationController::class, 'store']);
+    Route::delete('/reservations/{reservation}', [BookReservationController::class, 'destroy']);
 });
