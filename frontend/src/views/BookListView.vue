@@ -47,6 +47,57 @@
         <button @click="alertMessage = ''" class="text-slate-400 hover:text-slate-600">✕</button>
       </div>
 
+      <!-- Active Book Reservations Panel -->
+      <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 mb-6">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">Reservasi Aktif Saya</h3>
+            <p class="text-xs text-slate-500">
+              Setiap reservasi menahan 1 eksemplar selama 48 jam. Maksimal {{ maxQuota }} reservasi aktif dan minimal 1 stok disisakan untuk pembeli walk-in.
+            </p>
+          </div>
+          <span
+            class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold self-start sm:self-auto"
+            :class="reservations.length >= maxQuota ? 'bg-amber-100 text-amber-800' : 'bg-indigo-100 text-indigo-800'"
+          >
+            Kuota: {{ reservations.length }} / {{ maxQuota }}
+          </span>
+        </div>
+
+        <div v-if="reservations.length === 0" class="text-xs text-slate-500 bg-slate-50 border border-dashed border-slate-200 rounded-lg p-4 text-center">
+          Belum ada buku yang direservasi. Klik tombol <strong class="text-slate-700">Reservasi</strong> pada katalog di bawah untuk menahan buku.
+        </div>
+
+        <div v-else class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div
+            v-for="res in reservations"
+            :key="res.id"
+            class="border border-slate-200 rounded-lg p-4 bg-slate-50/70 flex flex-col justify-between"
+          >
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <h4 class="text-sm font-semibold text-slate-900 leading-snug">{{ res.book?.title || 'Buku #' + res.book_id }}</h4>
+                <span class="px-2 py-0.5 text-[11px] font-semibold rounded bg-emerald-100 text-emerald-800 whitespace-nowrap">Aktif</span>
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5">{{ res.book?.author }}</p>
+              <p v-if="res.notes" class="text-xs text-slate-600 mt-2 bg-white border border-slate-200 rounded px-2.5 py-1.5 italic">
+                "{{ res.notes }}"
+              </p>
+            </div>
+            <div class="mt-3 pt-3 border-t border-slate-200 flex items-center justify-between text-xs">
+              <span class="text-slate-500">Berlaku s/d {{ formatDateTime(res.expires_at) }}</span>
+              <button
+                @click="cancelReservation(res)"
+                :disabled="cancellingId === res.id"
+                class="text-red-600 hover:text-red-800 font-semibold px-2 py-1 rounded hover:bg-red-50 transition-colors disabled:opacity-50"
+              >
+                {{ cancellingId === res.id ? 'Membatalkan...' : 'Batalkan' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- Search & Stats Bar -->
       <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 mb-6 flex flex-col sm:flex-row justify-between items-center gap-4">
         <div class="relative w-full sm:w-80">
@@ -117,6 +168,19 @@
                   </span>
                 </td>
                 <td class="px-6 py-4 whitespace-nowrap text-right text-xs space-x-2">
+                  <span
+                    v-if="isBookReserved(book.id)"
+                    class="inline-flex items-center px-2 py-1 rounded bg-emerald-50 text-emerald-700 font-semibold"
+                  >
+                    Direservasi
+                  </span>
+                  <button
+                    v-else
+                    @click="openReserveModal(book)"
+                    class="text-emerald-700 hover:text-emerald-900 font-semibold px-2.5 py-1 rounded bg-emerald-50 hover:bg-emerald-100 transition-colors"
+                  >
+                    Reservasi
+                  </button>
                   <button
                     @click="openEditModal(book)"
                     class="text-indigo-600 hover:text-indigo-900 font-semibold px-2 py-1 rounded hover:bg-indigo-50 transition-colors"
@@ -147,6 +211,53 @@
       @close="isModalOpen = false"
       @save="handleSaveBook"
     />
+
+    <!-- Modal Reservasi Buku -->
+    <div v-if="isReserveModalOpen" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-6">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-base font-bold text-slate-900">Reservasi Buku</h3>
+          <button @click="isReserveModalOpen = false" class="text-slate-400 hover:text-slate-600">✕</button>
+        </div>
+
+        <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 mb-4 text-xs">
+          <div class="font-semibold text-slate-900">{{ bookToReserve?.title }}</div>
+          <div class="text-slate-500 mt-0.5">Penulis: {{ bookToReserve?.author }} · Stok tersedia: <strong>{{ bookToReserve?.stock }} unit</strong></div>
+        </div>
+
+        <div v-if="reserveError" class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs">
+          {{ reserveError }}
+        </div>
+
+        <div class="mb-4">
+          <label class="block text-xs font-medium text-slate-700 mb-1">Catatan Pengambilan (Opsional)</label>
+          <textarea
+            v-model="reserveNotes"
+            rows="2"
+            maxlength="255"
+            placeholder="Contoh: Diambil sore hari pukul 16.00 WIB"
+            class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+          ></textarea>
+          <p class="text-[11px] text-slate-400 mt-1">Reservasi berlaku 48 jam dan mengurangi stok sebanyak 1 eksemplar.</p>
+        </div>
+
+        <div class="flex justify-end space-x-2">
+          <button
+            @click="isReserveModalOpen = false"
+            class="px-4 py-2 border border-slate-300 rounded-md text-xs font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Batal
+          </button>
+          <button
+            @click="submitReservation"
+            :disabled="reserving"
+            class="px-4 py-2 bg-emerald-600 text-white rounded-md text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50"
+          >
+            {{ reserving ? 'Memproses...' : 'Konfirmasi Reservasi' }}
+          </button>
+        </div>
+      </div>
+    </div>
 
     <!-- Dialog Konfirmasi Hapus -->
     <div v-if="isDeleteModalOpen" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
@@ -187,10 +298,20 @@ import BookFormModal from '../components/BookFormModal.vue'
 import apiClient from '../services/api'
 
 const books = ref([])
+const reservations = ref([])
+const maxQuota = ref(3)
 const loading = ref(false)
 const searchQuery = ref('')
 const alertMessage = ref('')
 const alertType = ref('success')
+
+// Reservation modal state
+const isReserveModalOpen = ref(false)
+const bookToReserve = ref(null)
+const reserveNotes = ref('')
+const reserving = ref(false)
+const reserveError = ref('')
+const cancellingId = ref(null)
 
 // Modal state
 const isModalOpen = ref(false)
@@ -305,7 +426,75 @@ const executeDelete = async () => {
   }
 }
 
+// Fetch all reservations for current user
+const fetchReservations = async () => {
+  try {
+    const response = await apiClient.get('/reservations')
+    reservations.value = response.data.data || []
+    maxQuota.value = response.data.max_quota || 3
+  } catch (err) {
+    // Abaikan jika gagal sementara, error utama ditangani oleh fetchBooks
+  }
+}
+
+const isBookReserved = (bookId) => {
+  return reservations.value.some((r) => r.book_id === bookId)
+}
+
+const formatDateTime = (isoString) => {
+  if (!isoString) return '-'
+  return new Intl.DateTimeFormat('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(isoString))
+}
+
+const openReserveModal = (book) => {
+  bookToReserve.value = book
+  reserveNotes.value = ''
+  reserveError.value = ''
+  isReserveModalOpen.value = true
+}
+
+const submitReservation = async () => {
+  if (!bookToReserve.value) return
+  reserving.value = true
+  reserveError.value = ''
+  try {
+    await apiClient.post(`/books/${bookToReserve.value.id}/reservations`, {
+      notes: reserveNotes.value.trim() || null,
+    })
+    showAlert(`Buku "${bookToReserve.value.title}" berhasil direservasi selama 48 jam!`)
+    isReserveModalOpen.value = false
+    await Promise.all([fetchBooks(), fetchReservations()])
+  } catch (err) {
+    if (err.response && err.response.data && err.response.data.message) {
+      reserveError.value = err.response.data.message
+    } else {
+      reserveError.value = 'Gagal membuat reservasi buku.'
+    }
+  } finally {
+    reserving.value = false
+  }
+}
+
+const cancelReservation = async (reservation) => {
+  cancellingId.value = reservation.id
+  try {
+    await apiClient.delete(`/reservations/${reservation.id}`)
+    showAlert('Reservasi dibatalkan dan stok buku telah dikembalikan.')
+    await Promise.all([fetchBooks(), fetchReservations()])
+  } catch (err) {
+    showAlert('Gagal membatalkan reservasi.', 'error')
+  } finally {
+    cancellingId.value = null
+  }
+}
+
 onMounted(() => {
   fetchBooks()
+  fetchReservations()
 })
 </script>
