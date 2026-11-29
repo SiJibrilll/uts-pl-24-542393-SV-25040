@@ -1,0 +1,287 @@
+openapi: 3.0.3
+info:
+  title: Digital Bookstore — Book Reservation API
+  version: 1.0.0
+  description: >
+    Kontrak REST API untuk fitur Reservasi Buku (Book Reservation / Hold) pada
+    aplikasi Digital Bookstore. Seluruh endpoint pada kontrak ini wajib
+    menggunakan autentikasi Bearer Token Laravel Sanctum.
+
+servers:
+  - url: http://localhost:8000/api
+    description: Local / Docker Compose Backend Server
+
+security:
+  - bearerAuth: []
+
+paths:
+  /reservations:
+    get:
+      summary: Daftar reservasi aktif milik pengguna yang sedang login
+      operationId: listMyReservations
+      tags:
+        - Reservations
+      responses:
+        '200':
+          description: Daftar reservasi berhasil diambil
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, total, max_quota, data]
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  total:
+                    type: integer
+                    example: 2
+                  max_quota:
+                    type: integer
+                    example: 3
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BookReservation'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /books/{book}/reservations:
+    post:
+      summary: Membuat reservasi baru untuk satu judul buku
+      description: >
+        Menahan 1 eksemplar buku selama 48 jam dan mengurangi stok buku sebanyak 1
+        secara atomik. Ditolak dengan 422 jika pengguna sudah mencapai kuota 3 reservasi,
+        stok buku <= 1 (melanggar stok pengaman walk-in), atau pengguna sudah mereservasi
+        buku yang sama.
+      operationId: createBookReservation
+      tags:
+        - Reservations
+      parameters:
+        - name: book
+          in: path
+          required: true
+          description: ID buku yang akan direservasi
+          schema:
+            type: integer
+            example: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                notes:
+                  type: string
+                  nullable: true
+                  maxLength: 255
+                  example: Diambil sore hari pukul 16.00 WIB
+      responses:
+        '201':
+          description: Reservasi buku berhasil dibuat
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, message, data]
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: Reservasi buku berhasil dibuat.
+                  data:
+                    $ref: '#/components/schemas/BookReservation'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          description: >
+            Pelanggaran aturan bisnis atau validasi payload: kuota maksimal 3 reservasi
+            tercapai (errors.reservation), stok <= 1 (errors.stock), duplikat reservasi
+            buku (errors.book_id), atau notes melebihi 255 karakter (errors.notes).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+              examples:
+                quotaExceeded:
+                  summary: Kuota maksimal 3 reservasi tercapai
+                  value:
+                    success: false
+                    message: Batas maksimal 3 reservasi aktif telah tercapai.
+                    errors:
+                      reservation:
+                        - Anda sudah mencapai batas maksimal 3 reservasi aktif.
+                bufferStockViolation:
+                  summary: Stok tidak memenuhi batas pengaman walk-in (stock <= 1)
+                  value:
+                    success: false
+                    message: Stok buku tidak mencukupi untuk reservasi (minimal 1 eksemplar dicadangkan untuk pembeli langsung).
+                    errors:
+                      stock:
+                        - Buku tidak dapat direservasi karena stok tersisa 1 atau habis.
+                duplicateReservation:
+                  summary: Pengguna sudah mereservasi buku yang sama
+                  value:
+                    success: false
+                    message: Anda sudah memiliki reservasi aktif untuk buku ini.
+                    errors:
+                      book_id:
+                        - Anda sudah mereservasi buku ini.
+
+  /reservations/{reservation}:
+    delete:
+      summary: Membatalkan reservasi aktif milik sendiri
+      description: >
+        Menghapus reservasi dan mengembalikan 1 eksemplar ke stok buku secara atomik.
+        Hanya pemilik reservasi yang diizinkan melakukan pembatalan.
+      operationId: cancelBookReservation
+      tags:
+        - Reservations
+      parameters:
+        - name: reservation
+          in: path
+          required: true
+          description: ID reservasi yang akan dibatalkan
+          schema:
+            type: integer
+            example: 5
+      responses:
+        '200':
+          description: Reservasi berhasil dibatalkan dan stok dikembalikan
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, message]
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: Reservasi buku berhasil dibatalkan dan stok telah dikembalikan.
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Sanctum
+
+  schemas:
+    BookSummary:
+      type: object
+      required: [id, title, author, isbn, price, stock]
+      properties:
+        id:
+          type: integer
+          example: 1
+        title:
+          type: string
+          example: Clean Code
+        author:
+          type: string
+          example: Robert C. Martin
+        isbn:
+          type: string
+          example: 978-0132350884
+        published_year:
+          type: integer
+          example: 2008
+        price:
+          type: string
+          example: '185000.00'
+        stock:
+          type: integer
+          example: 4
+
+    BookReservation:
+      type: object
+      required: [id, user_id, book_id, notes, reserved_at, expires_at, book]
+      properties:
+        id:
+          type: integer
+          example: 5
+        user_id:
+          type: integer
+          example: 1
+        book_id:
+          type: integer
+          example: 1
+        notes:
+          type: string
+          nullable: true
+          example: Diambil sore hari pukul 16.00 WIB
+        reserved_at:
+          type: string
+          format: date-time
+          example: '2026-11-29T07:00:00.000000Z'
+        expires_at:
+          type: string
+          format: date-time
+          example: '2026-12-01T07:00:00.000000Z'
+        book:
+          $ref: '#/components/schemas/BookSummary'
+
+    ValidationError:
+      type: object
+      required: [message, errors]
+      properties:
+        success:
+          type: boolean
+          example: false
+        message:
+          type: string
+          example: The given data was invalid.
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+
+  responses:
+    UnauthorizedError:
+      description: Token autentikasi tidak ada atau tidak valid
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message:
+                type: string
+                example: Unauthenticated.
+    ForbiddenError:
+      description: Pengguna tidak memiliki hak untuk mengakses/membatalkan reservasi milik pengguna lain
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                example: false
+              message:
+                type: string
+                example: Anda tidak memiliki izin untuk membatalkan reservasi pengguna lain.
+    NotFoundError:
+      description: Resource buku atau reservasi tidak ditemukan
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message:
+                type: string
+                example: Resource tidak ditemukan.
