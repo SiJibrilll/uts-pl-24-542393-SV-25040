@@ -1,14 +1,12 @@
 #!/bin/sh
 set -e
 
-# Siapkan direktori storage & cache
+# Pastikan subdirektori storage & cache tersedia (kepemilikan sudah diatur ke appuser saat build)
 mkdir -p /app/storage/framework/cache/data \
          /app/storage/framework/sessions \
          /app/storage/framework/views \
          /app/storage/logs \
          /app/bootstrap/cache
-
-chmod -R 777 /app/storage /app/bootstrap/cache
 
 # Tunggu database siap jika DB_HOST dikonfigurasi
 if [ -n "$DB_HOST" ]; then
@@ -26,5 +24,5 @@ if [ -n "$DB_HOST" ]; then
     php artisan db:seed --force
 fi
 
-echo "FrankenPHP Application Server siap melayani request di port 8000..."
+echo "FrankenPHP Application Server siap melayani request di port 8000 (user: $(whoami))..."
 exec frankenphp php-server --listen :8000 --root /app/public --access-log
