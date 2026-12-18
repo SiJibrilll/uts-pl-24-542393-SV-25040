@@ -1,7 +1,7 @@
 import axios from 'axios'
 
-// Alamat API dibaca secara dinamis dari environment variable (Soal 2c)
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api'
+// Alamat API dibaca secara dinamis dari environment variable (default relative /api via Nginx proxy)
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api'
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,

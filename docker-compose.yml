@@ -1,17 +1,17 @@
 services:
-  # Service 1: Basis Data Relasional PostgreSQL (Soal 6a)
+  # Service 1: Basis Data Relasional PostgreSQL (Internal Only - Tanpa Ports ke Host)
   database:
-    image: postgres:15-alpine
+    image: postgres:15.20-alpine3.24
     container_name: uts-database
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     environment:
       POSTGRES_DB: ${DB_DATABASE:-uts_bookstore}
       POSTGRES_USER: ${DB_USERNAME:-uts_user}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-uts_secret_pass}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD wajib diatur di .env}
     volumes:
       - db_data:/var/lib/postgresql/data
-    ports:
-      - "5433:5432"
     networks:
       - uts-network
     healthcheck:
@@ -26,33 +26,33 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  # Service 2: Backend Laravel ditenagai FrankenPHP Server (P10 & P11 Metrics)
+  # Service 2: Backend Laravel FrankenPHP (Non-Root, Internal Only via Nginx Proxy)
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    image: uts-kepl-backend:latest
+    image: uts-kepl-backend:1.2.0
     container_name: uts-backend
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       database:
         condition: service_healthy
     environment:
       APP_NAME: "UTS Bookstore API"
       APP_ENV: production
-      APP_DEBUG: "true"
-      APP_KEY: ${APP_KEY}
-      APP_URL: http://localhost:${BACKEND_PORT:-8000}
+      APP_DEBUG: "false"
+      APP_KEY: ${APP_KEY:?APP_KEY wajib diatur di .env}
+      APP_URL: http://localhost:${FRONTEND_PORT:-3000}
       LOG_CHANNEL: stdout
-      LOG_LEVEL: debug
+      LOG_LEVEL: info
       DB_CONNECTION: pgsql
       DB_HOST: database
       DB_PORT: 5432
       DB_DATABASE: ${DB_DATABASE:-uts_bookstore}
       DB_USERNAME: ${DB_USERNAME:-uts_user}
-      DB_PASSWORD: ${DB_PASSWORD:-uts_secret_pass}
-    ports:
-      - "${BACKEND_PORT:-8000}:8000"
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD wajib diatur di .env}
     networks:
       - uts-network
     healthcheck:
@@ -67,18 +67,22 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  # Service 3: Frontend Vue 3 Multi-Stage Nginx
+  # Service 3: Frontend Vue 3 Multi-Stage Nginx (Non-Root, Satu-Satunya Ingress Publik)
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    image: uts-kepl-frontend:latest
+    image: uts-kepl-frontend:1.2.0
     container_name: uts-frontend
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     ports:
-      - "${FRONTEND_PORT:-3000}:80"
+      # Dipertahankan: pintu masuk utama (ingress) aplikasi web & reverse proxy /api/
+      - "${FRONTEND_PORT:-3000}:8080"
     networks:
       - uts-network
     logging:
@@ -88,14 +92,16 @@ services:
         max-file: "3"
 
   # =========================================================================
-  # LAYANAN PEMANTAU / OBSERVABILITY STACK (P11)
+  # LAYANAN PEMANTAU / OBSERVABILITY STACK (HARDENED)
   # =========================================================================
 
-  # Service 4: Prometheus Server (Metrics Aggregator & Alerting Engine)
+  # Service 4: Prometheus Server (Internal Only - Di-query oleh Grafana)
   prometheus:
     image: prom/prometheus:v2.54.1
     container_name: uts-prometheus
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
@@ -105,9 +111,6 @@ services:
       - "--storage.tsdb.path=/prometheus"
       - "--web.console.libraries=/usr/share/prometheus/console_libraries"
       - "--web.console.templates=/usr/share/prometheus/consoles"
-      - "--web.enable-lifecycle"
-    ports:
-      - "${PROMETHEUS_PORT:-9090}:9090"
     networks:
       - uts-network
     logging:
@@ -116,23 +119,25 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  # Service 5: Grafana Server (Visual Metrics Dashboard)
+  # Service 5: Grafana Server (Dibatasi ke Loopback 127.0.0.1 untuk Operator Lokal)
   grafana:
     image: grafana/grafana:11.1.0
     container_name: uts-grafana
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD wajib diatur di .env}
       GF_USERS_ALLOW_SIGN_UP: "false"
-      GF_AUTH_ANONYMOUS_ENABLED: "true"
-      GF_AUTH_ANONYMOUS_ORG_ROLE: "Viewer"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
     volumes:
       - grafana_data:/var/lib/grafana
       - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
       - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
     ports:
-      - "${GRAFANA_PORT:-3001}:3000"
+      # Dipertahankan khusus loopback (127.0.0.1): akses dashboard observabilitas operator lokal
+      - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
     networks:
       - uts-network
     depends_on:
@@ -143,7 +148,7 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  # Service 6: cAdvisor (Container Resource Usage & Performance)
+  # Service 6: cAdvisor (Internal Only - Di-scrape oleh Prometheus)
   cadvisor:
     image: gcr.io/cadvisor/cadvisor:v0.49.1
     container_name: uts-cadvisor
@@ -155,8 +160,6 @@ services:
       - /sys:/sys:ro
       - /var/lib/docker/:/var/lib/docker:ro
       - /dev/disk/:/dev/disk:ro
-    ports:
-      - "${CADVISOR_PORT:-8080}:8080"
     networks:
       - uts-network
     logging:
@@ -165,11 +168,13 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  # Service 7: Node Exporter (Hardware and Host OS Metrics)
+  # Service 7: Node Exporter (Internal Only - Di-scrape oleh Prometheus)
   node-exporter:
     image: prom/node-exporter:v1.8.1
     container_name: uts-node-exporter
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
@@ -178,8 +183,6 @@ services:
       - "--path.procfs=/host/proc"
       - "--path.sysfs=/host/sys"
       - "--path.rootfs=/rootfs"
-    ports:
-      - "${NODE_EXPORTER_PORT:-9100}:9100"
     networks:
       - uts-network
     logging:

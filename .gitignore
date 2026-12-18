@@ -1,5 +1,24 @@
+# Environment & Secret Files
 .env
-.env.backup
-.env.production
+.env.*
+!.env.example
+
+# Cryptographic Keys & Certificates
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.jks
+secrets/
+
+# OS & Editor Artifacts
 .DS_Store
 Thumbs.db
+*.swp
+*.swo
+
+# Local Security Scan Reports
+trivy-report*.json
+trivy-report*.txt
+gitleaks-report*.json
