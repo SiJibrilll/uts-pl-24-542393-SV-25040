@@ -114,7 +114,7 @@ Sistem diorkestrasikan melalui `compose.yaml` (dan `docker-compose.yml`) di `/ho
    * Image terkunci: `grafana/grafana:11.1.0`.
    * Port: `3001:3000` (menghindari tabrakan port 3000 dengan frontend).
    * Volume: `grafana_data:/var/lib/grafana`.
-   * Kredensial Admin: `admin` / `JibrilAdmin#2026!` (kredensial bawaan `admin:admin` dilarang digunakan).
+   * Kredensial Admin: `admin` / diatur melalui variabel lingkungan `GRAFANA_ADMIN_PASSWORD` di `.env` (kredensial bawaan `admin:admin` maupun hardcode password dilarang digunakan).
    * Mode Viewer Anonim: `GF_AUTH_ANONYMOUS_ENABLED: "true"`, `GF_AUTH_ANONYMOUS_ORG_ROLE: "Viewer"` (memudahkan preview & capture dashboard).
    * Provisioning: Otomatis membaca `./grafana/provisioning/datasources` dan `./grafana/provisioning/dashboards`.
    * Aturan Dashboard: Judul panel wajib berupa **PERTANYAAN** operasional, dan setiap sumbu wajib memiliki **SATUAN** (`%`, `bytes IEC`, `reqps`, `stat`).

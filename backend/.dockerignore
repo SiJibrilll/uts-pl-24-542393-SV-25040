@@ -1,17 +1,40 @@
-node_modules
-*/node_modules
-vendor
+# Version Control
 .git
 .gitignore
 .gitattributes
+
+# Secrets & Environment
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.p12
+*.crt
+
+# Dependencies
+node_modules
+*/node_modules
+vendor
+
+# Testing & QA Files
 tests
+phpunit.xml
 .phpunit.cache
 .phpunit.result.cache
+coverage
+
+# Docker & Documentation / Agent Files
 Dockerfile*
 .dockerignore
 *.md
+.agents
+.claude
+.mcp.json
+boost.json
+
+# Runtime Logs & Cache
 storage/logs/*.log
 bootstrap/cache/*.php
+.DS_Store
+Thumbs.db
