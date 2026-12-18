@@ -1,6 +1,35 @@
-node_modules
-dist
+# Version Control
 .git
 .gitignore
+.gitattributes
+
+# Secrets & Environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Dependencies & Build Artifacts
+node_modules
+dist
+dist-ssr
+
+# Testing & QA Files
+tests
+__tests__
+*.test.js
+*.test.ts
+*.spec.js
+*.spec.ts
+coverage
+cypress
+playwright-report
+test-results
+
+# Docker & Documentation
+Dockerfile*
+.dockerignore
 *.md
-.env.local
+.DS_Store
+Thumbs.db

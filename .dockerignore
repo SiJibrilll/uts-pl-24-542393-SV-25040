@@ -1,0 +1,42 @@
+# Version Control
+.git
+.gitignore
+.gitattributes
+.github
+
+# Secrets & Environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.crt
+
+# Dependencies & Build Artifacts
+node_modules
+**/node_modules
+backend/vendor
+frontend/dist
+
+# Testing & QA Artifacts
+tests
+**/tests
+**/__tests__
+**/*.test.*
+**/*.spec.*
+**/phpunit.xml
+**/.phpunit.cache
+**/.phpunit.result.cache
+**/coverage
+postman
+
+# Documentation & IDE / Agent Metadata
+*.md
+.DS_Store
+Thumbs.db
+.vscode
+.idea
+**/.agents
+**/.claude
+**/.mcp.json
